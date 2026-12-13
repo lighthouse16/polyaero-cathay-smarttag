@@ -13,6 +13,7 @@ import {
   buildSanitizedCopilotContext,
   DEFAULT_COPILOT_PROMPTS,
   streamCopilotResponse,
+  streamStaticCopilotResponse,
   type CopilotMessage,
   type CopilotStarterPrompt,
 } from "../../lib/copilot";
@@ -358,10 +359,11 @@ export function OperationsCopilotDrawer({
       });
 
       try {
-        await streamCopilotResponse({
+        const streamFn = endpoint ? streamCopilotResponse : streamStaticCopilotResponse;
+        await streamFn({
           messages: [...cleanHistory, { role: "user", content: prompt }],
           context,
-          endpoint,
+          ...(endpoint ? { endpoint } : {}),
           signal: controller.signal,
           onEvent: (event) => {
             setMessages((prev) =>

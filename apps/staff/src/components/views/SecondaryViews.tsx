@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { BackendBag } from "../../lib/liveTransferAdapter";
 import type { BaggageEventItem, LiveBag, TransferControlSnapshot } from "../../lib/types";
 import { formatStatusLabel, scannerBadgeLabel } from "../../lib/utils";
 import {
@@ -23,6 +24,7 @@ interface Props {
   onSelectBag: (tag: string) => void;
   onSwitchToTransferControl: () => void;
   snapshot?: TransferControlSnapshot | null;
+  demoBags?: BackendBag[] | null;
   now?: Date;
   onInspectOutboundFlight?: (outboundLegId: string) => void;
 }
@@ -65,12 +67,15 @@ function chronologicalEvents(events: BaggageEventItem[]): BaggageEventItem[] {
   });
 }
 
+const TRACE_PAGE_SIZE = 120;
+
 export function BaggageTraceView({ bags, selectedTagNumber, onSelectBag }: Props) {
   const [query, setQuery] = useState("");
   const [toneFilter, setToneFilter] = useState<"" | TraceTone>("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [sortKey, setSortKey] = useState<TraceSortKey>("latest");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [visibleLimit, setVisibleLimit] = useState(TRACE_PAGE_SIZE);
   const [expandedTag, setExpandedTag] = useState<string | null>(null);
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -517,7 +522,7 @@ export function BaggageTraceView({ bags, selectedTagNumber, onSelectBag }: Props
               </tr>
             </thead>
             <tbody>
-              {filtered.map(({ bag: b, ordered, latestEvent: event, sourceLabel, tone }) => {
+              {filtered.slice(0, visibleLimit).map(({ bag: b, ordered, latestEvent: event, sourceLabel, tone }) => {
                 const isExpanded = expandedTag === b.tag_number;
                 const isCopied = copiedTag === b.tag_number;
                 const recentChain = ordered.slice(-3);
@@ -758,6 +763,17 @@ export function BaggageTraceView({ bags, selectedTagNumber, onSelectBag }: Props
               No authorized baggage records available for current search.
             </p>
           )}
+          {filtered.length > visibleLimit && (
+            <div style={{ display: "flex", justifyContent: "center", padding: "12px 16px" }}>
+              <button
+                type="button"
+                className="filter-reset-chip"
+                onClick={() => setVisibleLimit((prev) => prev + TRACE_PAGE_SIZE)}
+              >
+                Show {Math.min(TRACE_PAGE_SIZE, filtered.length - visibleLimit)} more ({visibleLimit} of {filtered.length} shown)
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -766,6 +782,7 @@ export function BaggageTraceView({ bags, selectedTagNumber, onSelectBag }: Props
 
 export function PerformanceView({
   snapshot = null,
+  demoBags = null,
   now,
   onInspectOutboundFlight,
   onSwitchToTransferControl,
@@ -773,6 +790,7 @@ export function PerformanceView({
   return (
     <PerformanceDashboard
       snapshot={snapshot}
+      demoBags={demoBags}
       now={now}
       onInspectOutboundFlight={onInspectOutboundFlight}
       onSwitchToTransferControl={onSwitchToTransferControl}

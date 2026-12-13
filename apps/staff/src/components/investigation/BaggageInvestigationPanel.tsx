@@ -9,6 +9,14 @@ import { useSlidingIndicator } from "../ui/useSlidingIndicator";
 import { SmartTagStatusPanel } from "./SmartTagStatusPanel";
 import styles from "./BaggageInvestigationPanel.module.css";
 
+export interface StaticBagActionOptions {
+  eventType?: string;
+  locationCode?: string;
+  stationName?: string;
+  notes?: string;
+  transferMinutes?: number;
+}
+
 interface BaggageInvestigationPanelProps {
   bag: LiveBag | null;
   bagRisk: number | null;
@@ -16,6 +24,11 @@ interface BaggageInvestigationPanelProps {
   connectionLabel: string;
   onClose?: () => void;
   onSnapshotMutated?: () => Promise<void> | void;
+  onStaticAction?: (
+    bag: LiveBag,
+    kind: "scan" | "load" | "risk",
+    options?: StaticBagActionOptions,
+  ) => string;
 }
 
 const TABS: Array<{ id: InvestigationTab; label: string }> = [
@@ -274,6 +287,7 @@ export function BaggageInvestigationPanel({
   connectionLabel,
   onClose,
   onSnapshotMutated,
+  onStaticAction,
 }: BaggageInvestigationPanelProps) {
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -439,121 +453,138 @@ export function BaggageInvestigationPanel({
           {tab.id === "overview" && (
             <>
               <OverviewSummary bag={bag} connectionLabel={connectionLabel} />
-              <section aria-label="Live backend actions" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(18, 43, 41, 0.1)" }}>
+              <section aria-label="Custody and risk actions" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(18, 43, 41, 0.1)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#163230" }}>PostgreSQL Custody &amp; Risk Actions</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#163230" }}>Custody &amp; Risk Actions</span>
                   {actionBusy && <span style={{ fontSize: 11, color: "#526360" }}>Syncing…</span>}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    type="button"
-                    disabled={actionBusy !== null}
-                    onClick={async () => {
-                      setActionBusy("scan");
+                  {(() => {
+                    const statusUpper = String(bag.status || "").toUpperCase();
+                    const scanEventType =
+                      statusUpper === "MISROUTED" || statusUpper === "MISSING"
+                        ? "RECOVERY_IN_PROGRESS"
+                        : statusUpper === "AWAITING_SYNC" ||
+                            statusUpper === "CHECKED_IN" ||
+                            statusUpper === "UNLINKED"
+                          ? "TAGGED"
+                          : "TAG_TAPPED";
+                    const transferMins =
+                      typeof timeToAct === "number" && timeToAct > 0
+                        ? Math.max(15, Math.round(timeToAct + 20))
+                        : 35;
+
+                    const triggerAction = async (
+                      kind: "scan" | "load" | "risk",
+                      payload: Record<string, unknown>,
+                      staticOpts: StaticBagActionOptions,
+                      okText: (data: { assessment?: { risk_score?: number } }) => string,
+                    ) => {
+                      setActionBusy(kind);
                       setActionNotice(null);
                       try {
-                        const statusUpper = String(bag.status || "").toUpperCase();
-                        const scanEventType =
-                          statusUpper === "MISROUTED" || statusUpper === "MISSING"
-                            ? "RECOVERY_IN_PROGRESS"
-                            : statusUpper === "AWAITING_SYNC" ||
-                                statusUpper === "CHECKED_IN" ||
-                                statusUpper === "UNLINKED"
-                              ? "TAGGED"
-                              : "TAG_TAPPED";
+                        if (onStaticAction) {
+                          const msg = onStaticAction(bag, kind, staticOpts);
+                          setActionNotice({ tone: "ok", text: msg });
+                          return;
+                        }
                         const res = await fetch(`/api/v1/baggage/${encodeURIComponent(bag.tag_number)}/actions`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            action: "scan",
-                            event_type: scanEventType,
-                            location_code: "HKG-T1-TRANSFER",
-                            station_name: "HKIA T1 Transfer Hub",
-                            notes: "Transfer scan recorded from Staff Portal",
-                          }),
+                          body: JSON.stringify(payload),
                         });
                         const data = await res.json();
                         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-                        setActionNotice({ tone: "ok", text: "Transfer scan persisted to PostgreSQL RDS." });
+                        setActionNotice({ tone: "ok", text: okText(data) });
                         await onSnapshotMutated?.();
                       } catch (err) {
-                        setActionNotice({ tone: "err", text: err instanceof Error ? err.message : "Scan failed" });
+                        setActionNotice({ tone: "err", text: err instanceof Error ? err.message : "Action failed" });
                       } finally {
                         setActionBusy(null);
                       }
-                    }}
-                    style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid #006564", background: "#006564", color: "#fff", cursor: "pointer" }}
-                  >
-                    Record Transfer Scan
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy !== null}
-                    onClick={async () => {
-                      setActionBusy("load");
-                      setActionNotice(null);
-                      try {
-                        const res = await fetch(`/api/v1/baggage/${encodeURIComponent(bag.tag_number)}/actions`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            action: "scan",
-                            event_type: "LOADED",
-                            location_code: "HKG-T1-GATE",
-                            station_name: `Outbound ${bag.flight_number} Hold`,
-                            notes: "Confirmed loaded via Staff Portal",
-                          }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-                        setActionNotice({ tone: "ok", text: `Bag marked LOADED on ${bag.flight_number} in PostgreSQL RDS.` });
-                        await onSnapshotMutated?.();
-                      } catch (err) {
-                        setActionNotice({ tone: "err", text: err instanceof Error ? err.message : "Load update failed" });
-                      } finally {
-                        setActionBusy(null);
-                      }
-                    }}
-                    style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid rgba(18, 43, 41, 0.25)", background: "#fff", color: "#163230", cursor: "pointer" }}
-                  >
-                    Mark Loaded
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy !== null}
-                    onClick={async () => {
-                      setActionBusy("risk");
-                      setActionNotice(null);
-                      try {
-                        const res = await fetch(`/api/v1/baggage/${encodeURIComponent(bag.tag_number)}/actions`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            action: "risk",
-                            flight_number: bag.flight_number || "CX548",
-                            origin: bag.departure_airport || "HKG",
-                            destination: bag.arrival_airport || "NRT",
-                            transfer_minutes: typeof timeToAct === "number" && timeToAct > 0 ? Math.max(15, Math.round(timeToAct + 20)) : 35,
-                            weather_severity: 2,
-                            load_factor_pct: 85,
-                            airport_congestion: 2,
-                          }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-                        const score = data.assessment?.risk_score ?? "updated";
-                        setActionNotice({ tone: "ok", text: `AI risk score persisted (${score}/100).` });
-                        await onSnapshotMutated?.();
-                      } catch (err) {
-                        setActionNotice({ tone: "err", text: err instanceof Error ? err.message : "Risk assessment failed" });
-                      } finally {
-                        setActionBusy(null);
-                      }
-                    }}
-                    style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid rgba(18, 43, 41, 0.25)", background: "#fff", color: "#163230", cursor: "pointer" }}
-                  >
-                    Run AI Risk Check
-                  </button>
+                    };
+
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionBusy !== null}
+                          onClick={() =>
+                            void triggerAction(
+                              "scan",
+                              {
+                                action: "scan",
+                                event_type: scanEventType,
+                                location_code: "HKG-T1-TRANSFER",
+                                station_name: "HKIA T1 Transfer Hub",
+                                notes: "Transfer scan recorded from Staff Portal",
+                              },
+                              {
+                                eventType: scanEventType,
+                                locationCode: "HKG-T1-TRANSFER",
+                                stationName: "HKIA T1 Transfer Hub",
+                                notes: "Transfer scan recorded from Staff Portal",
+                              },
+                              () => "Transfer scan recorded.",
+                            )
+                          }
+                          style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid #006564", background: "#006564", color: "#fff", cursor: "pointer" }}
+                        >
+                          Record Transfer Scan
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy !== null}
+                          onClick={() =>
+                            void triggerAction(
+                              "load",
+                              {
+                                action: "scan",
+                                event_type: "LOADED",
+                                location_code: "HKG-T1-GATE",
+                                station_name: `Outbound ${bag.flight_number} Hold`,
+                                notes: "Confirmed loaded via Staff Portal",
+                              },
+                              {
+                                eventType: "LOADED",
+                                locationCode: "HKG-T1-GATE",
+                                stationName: `Outbound ${bag.flight_number} Hold`,
+                                notes: "Confirmed loaded via Staff Portal",
+                              },
+                              () => `Bag marked LOADED on ${bag.flight_number}.`,
+                            )
+                          }
+                          style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid rgba(18, 43, 41, 0.25)", background: "#fff", color: "#163230", cursor: "pointer" }}
+                        >
+                          Mark Loaded
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy !== null}
+                          onClick={() =>
+                            void triggerAction(
+                              "risk",
+                              {
+                                action: "risk",
+                                flight_number: bag.flight_number || "CX548",
+                                origin: bag.departure_airport || "HKG",
+                                destination: bag.arrival_airport || "NRT",
+                                transfer_minutes: transferMins,
+                                weather_severity: 2,
+                                load_factor_pct: 85,
+                                airport_congestion: 2,
+                              },
+                              { transferMinutes: transferMins },
+                              (data) => `AI risk score persisted (${data.assessment?.risk_score ?? "updated"}/100).`,
+                            )
+                          }
+                          style={{ padding: "6px 10px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: "1px solid rgba(18, 43, 41, 0.25)", background: "#fff", color: "#163230", cursor: "pointer" }}
+                        >
+                          Run AI Risk Check
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
                 {actionNotice && (
                   <p

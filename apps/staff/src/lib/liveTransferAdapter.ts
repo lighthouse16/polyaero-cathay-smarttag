@@ -798,20 +798,18 @@ function pickActionLatencyMin(pctBucket: number): number {
   return 31.0 + ((pctBucket - 95) / 5) * 9.0;
 }
 
-export async function fetchLiveRecoveryPerformance(
+export function buildLiveRecoveryPerformance(
+  backendBags: BackendBag[],
   filters: PerformanceFilterState,
-  signal?: AbortSignal,
-  fresh = false,
-): Promise<RecoveryPerformanceReport> {
-  const cleanBase = getLiveApiBase();
-  const backendBags = await fetchDashboardBags(cleanBase, signal, fresh);
-  const now = new Date();
+  now = new Date(),
+  sourceLabel = "Live Cloud Run",
+): RecoveryPerformanceReport {
   const nowMs = now.getTime();
   const validUntil = new Date(nowMs + 10 * 60_000).toISOString();
   const snapshot = buildLiveTransferSnapshot(
     backendBags,
     now,
-    `Live Cloud Run (${cleanBase})`,
+    sourceLabel,
   );
 
   const prov: OperationalProvenance = {
@@ -1139,6 +1137,21 @@ export async function fetchLiveRecoveryPerformance(
         }
       : undefined,
   });
+}
+
+export async function fetchLiveRecoveryPerformance(
+  filters: PerformanceFilterState,
+  signal?: AbortSignal,
+  fresh = false,
+): Promise<RecoveryPerformanceReport> {
+  const cleanBase = getLiveApiBase();
+  const backendBags = await fetchDashboardBags(cleanBase, signal, fresh);
+  return buildLiveRecoveryPerformance(
+    backendBags,
+    filters,
+    new Date(),
+    `Live Cloud Run (${cleanBase})`,
+  );
 }
 
 export interface LiveRiskAssessment {

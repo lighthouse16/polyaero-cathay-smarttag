@@ -1,6 +1,14 @@
 "use client";
-import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { SidebarView, TransferControlSnapshot } from "../lib/types";
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { LiveBag, SidebarView, TransferControlSnapshot } from "../lib/types";
+import type { BackendBag } from "../lib/liveTransferAdapter";
+import {
+  applyStaticBagAction,
+  buildStaticDemoBags,
+  buildStaticTransferSnapshot,
+  DEMO_LOOP_SECONDS,
+  resolveStaticShiftAnchorMs,
+} from "../lib/staticDemoData";
 import { aggregateOutboundFlights, findBagConnection, transferMetrics, validateTransferSnapshot, isTransferSnapshotFresh } from "../lib/transferControl";
 import { OperationsHeader } from "../components/layout/OperationsHeader";
 import { OutboundFlightQueue, stationTime } from "../components/transfer/OutboundFlightQueue";
@@ -8,15 +16,18 @@ import { FlightWorkbench } from "../components/transfer/FlightWorkbench";
 import { emptySelection, transferSelection } from "../components/transfer/selection";
 import { GlobalSearchModal } from "../components/search/GlobalSearchModal";
 import { BaggageTraceView, PerformanceView } from "../components/views/SecondaryViews";
+import type { StaticBagActionOptions } from "../components/investigation/BaggageInvestigationPanel";
 import { RefreshIcon } from "../components/icons/DashboardIcons";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
 import { OperationsCopilotDrawer } from "../components/copilot/OperationsCopilotDrawer";
 
 export default function StaffDashboardPage() {
   const [snapshot, setSnapshot] = useState<TransferControlSnapshot | null>(null);
+  const [demoBags, setDemoBags] = useState<BackendBag[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState<Date | null>(null);
+  const [shiftAnchorMs, setShiftAnchorMs] = useState<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [view, setView] = useState<SidebarView>("transfer-control");
   const [selection, select] = useReducer(transferSelection, emptySelection);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -24,17 +35,24 @@ export default function StaffDashboardPage() {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
   const busy = useRef(false);
-  const fetchSnapshot = useCallback(async (signal?: AbortSignal, fresh = true) => {
+  const demoBagsRef = useRef<BackendBag[] | null>(null);
+  const shiftAnchorRef = useRef<number | null>(null);
+
+  const fetchSnapshot = useCallback(async (signal?: AbortSignal) => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const response = await fetch(`/api/v1/transfer-control${fresh ? "?fresh=1" : ""}`, { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`Transfer snapshot request failed (${response.status})`);
-      const next = validateTransferSnapshot(await response.json());
+      const anchorMs = resolveStaticShiftAnchorMs();
+      const nextBags = buildStaticDemoBags(anchorMs);
+      const next = validateTransferSnapshot(buildStaticTransferSnapshot(nextBags, new Date(anchorMs)));
       if (signal?.aborted) return;
+      demoBagsRef.current = nextBags;
+      shiftAnchorRef.current = anchorMs;
+      setDemoBags(nextBags);
+      setShiftAnchorMs(anchorMs);
+      setElapsedSec(0);
       setSnapshot(next);
       setError(null);
-      setNow(new Date());
     } catch {
       if (!signal?.aborted) setError("Transfer data could not be refreshed. Last received records remain visible; current risk and deadlines unavailable.");
     } finally {
@@ -44,10 +62,16 @@ export default function StaffDashboardPage() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    setNow(new Date());
-    void fetchSnapshot(controller.signal, false);
+    void fetchSnapshot(controller.signal);
     return () => { controller.abort(); };
   }, [fetchSnapshot]);
+  useEffect(() => {
+    if (shiftAnchorMs === null) return;
+    const id = window.setInterval(() => {
+      setElapsedSec((prev) => (prev + 1) % DEMO_LOOP_SECONDS);
+    }, 1000);
+    return () => { window.clearInterval(id); };
+  }, [shiftAnchorMs]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
@@ -77,7 +101,27 @@ export default function StaffDashboardPage() {
     }
   }, []);
 
-  const clock = now ?? new Date(0);
+  const anchorNow = useMemo(
+    () => (shiftAnchorMs !== null ? new Date(shiftAnchorMs) : new Date(0)),
+    [shiftAnchorMs],
+  );
+  const clock = useMemo(
+    () => (shiftAnchorMs !== null ? new Date(shiftAnchorMs + elapsedSec * 1000) : new Date(0)),
+    [shiftAnchorMs, elapsedSec],
+  );
+  const handleStaticBagAction = useCallback(
+    (bag: LiveBag, kind: "scan" | "load" | "risk", options?: StaticBagActionOptions): string => {
+      const anchorMs = shiftAnchorRef.current ?? resolveStaticShiftAnchorMs();
+      const currentBags = demoBagsRef.current ?? buildStaticDemoBags(anchorMs);
+      const { bags: nextBags, notice } = applyStaticBagAction(currentBags, bag.tag_number, kind, anchorMs, options);
+      const next = validateTransferSnapshot(buildStaticTransferSnapshot(nextBags, new Date(anchorMs)));
+      demoBagsRef.current = nextBags;
+      setDemoBags(nextBags);
+      setSnapshot(next);
+      return notice;
+    },
+    [],
+  );
   const stale = !!error || !snapshot || !isTransferSnapshotFresh(snapshot, clock);
   const metrics = snapshot ? transferMetrics(snapshot, clock) : null;
   const flights = snapshot ? aggregateOutboundFlights(snapshot, clock) : [];
@@ -160,6 +204,7 @@ export default function StaffDashboardPage() {
       }}
       onOpenSearch={() => setSearchOpen(true)}
       actionRequiredCount={displayMetrics?.actionRequired ?? null}
+      now={clock}
       onOpenAlerts={() => {
         changeView("transfer-control");
         setActionOnly(true);
@@ -265,7 +310,8 @@ export default function StaffDashboardPage() {
           onSelectBag={locateBag}
           onSwitchToTransferControl={() => changeView("transfer-control")}
           snapshot={snapshot}
-          now={clock}
+          demoBags={demoBags}
+          now={anchorNow}
           onInspectOutboundFlight={(outboundLegId) => {
             changeView("transfer-control");
             select({ type: "outbound", id: outboundLegId });
@@ -284,6 +330,7 @@ export default function StaffDashboardPage() {
         copilotOpen={copilotOpen}
         onCopilotOpenChange={setCopilotOpen}
         onRefreshSnapshot={() => fetchSnapshot()}
+        onStaticAction={handleStaticBagAction}
       />
     )}
     {!selection.outbound && (

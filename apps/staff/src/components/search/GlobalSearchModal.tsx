@@ -36,6 +36,8 @@ export function GlobalSearchModal({
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  // ponytail: cap modal DOM options to 80; matching counts still reflect all records cleanly.
+  const visibleMatches = matches.slice(0, 80);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -58,9 +60,9 @@ export function GlobalSearchModal({
   }, [query]);
 
   useEffect(() => {
-    if (!open || matches.length === 0) return;
+    if (!open || visibleMatches.length === 0) return;
     optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, open, matches.length]);
+  }, [activeIndex, open, visibleMatches.length]);
 
   function choose(tag: string) {
     // Close search before opening transfer dialog; never stack native dialogs.
@@ -70,21 +72,21 @@ export function GlobalSearchModal({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (matches.length === 0) return;
+    if (visibleMatches.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % matches.length);
+      setActiveIndex((prev) => (prev + 1) % visibleMatches.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + matches.length) % matches.length);
+      setActiveIndex((prev) => (prev - 1 + visibleMatches.length) % visibleMatches.length);
     } else if (event.key === "Home") {
       event.preventDefault();
       setActiveIndex(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setActiveIndex(matches.length - 1);
+      setActiveIndex(visibleMatches.length - 1);
     } else if (event.key === "Enter") {
-      const selected = matches[activeIndex];
+      const selected = visibleMatches[activeIndex];
       if (selected) {
         event.preventDefault();
         choose(selected.tag_number);
@@ -92,7 +94,7 @@ export function GlobalSearchModal({
     }
   }
 
-  const clampedIndex = matches.length > 0 ? Math.min(activeIndex, matches.length - 1) : -1;
+  const clampedIndex = visibleMatches.length > 0 ? Math.min(activeIndex, visibleMatches.length - 1) : -1;
   const activeOptionId = clampedIndex >= 0 ? `${listId}-opt-${clampedIndex}` : undefined;
 
   return (
@@ -157,7 +159,7 @@ export function GlobalSearchModal({
         )}
       </div>
       <div id={listId} role="listbox" aria-label="Matching baggage records" className="search-results">
-        {matches.map((b, idx) => {
+        {visibleMatches.map((b, idx) => {
           const active = idx === clampedIndex;
           return (
             <button

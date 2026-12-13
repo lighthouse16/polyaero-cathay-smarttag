@@ -1,6 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BackendBag } from "../../lib/liveTransferAdapter";
+import {
+  buildStaticDemoBags,
+  buildStaticPerformanceReport,
+  resolveStaticShiftAnchorMs,
+} from "../../lib/staticDemoData";
 import type {
   PerformanceFilterState,
   RecoveryPerformanceReport,
@@ -23,6 +29,7 @@ import styles from "./PerformanceView.module.css";
 
 interface PerformanceDashboardProps {
   snapshot?: TransferControlSnapshot | null;
+  demoBags?: BackendBag[] | null;
   now?: Date;
   initialReport?: RecoveryPerformanceReport | null;
   onInspectOutboundFlight?: (outboundLegId: string) => void;
@@ -37,6 +44,7 @@ const DEFAULT_FILTERS: PerformanceFilterState = {
 
 export function PerformanceDashboard({
   snapshot = null,
+  demoBags = null,
   now,
   initialReport = null,
   onInspectOutboundFlight,
@@ -50,6 +58,9 @@ export function PerformanceDashboard({
   const [refreshNonce, setRefreshNonce] = useState(0);
   const requestIdRef = useRef(0);
   const skipFirstFetchRef = useRef(Boolean(initialReport));
+  const fallbackAnchorMsRef = useRef<number | null>(null);
+
+  const effectiveNow = useMemo(() => now ?? new Date(), [now]);
 
   const loadReport = useCallback(
     async (
@@ -60,30 +71,20 @@ export function PerformanceDashboard({
       const id = ++requestIdRef.current;
       setLoading(true);
       try {
-        const params = new URLSearchParams({
-          window: nextFilters.window,
-          station: nextFilters.station,
-          outboundLegId: nextFilters.outboundLegId,
-        });
-        if (fresh) params.set("fresh", "1");
-        const response = await fetch(
-          `/api/v1/recovery-performance?${params.toString()}`,
-          { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) },
-        );
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const json = (await response.json()) as unknown;
+        const anchorMs =
+          now && now.getTime() > 0
+            ? resolveStaticShiftAnchorMs(now.getTime())
+            : (fallbackAnchorMsRef.current ??= resolveStaticShiftAnchorMs());
+        const baseNow = fresh ? new Date(resolveStaticShiftAnchorMs()) : new Date(anchorMs);
+        const cohortBags = demoBags ?? buildStaticDemoBags(baseNow.getTime());
+        const nextReport = buildStaticPerformanceReport(cohortBags, nextFilters, baseNow);
         if (signal?.aborted || requestIdRef.current !== id) return;
-        if (validateRecoveryPerformanceReport(json)) {
-          if (json.window !== nextFilters.window || json.station !== nextFilters.station) throw new Error("Reporting cohort mismatch");
-          setApiReport(json);
-          setLoadError(null);
-        } else {
+        if (!validateRecoveryPerformanceReport(nextReport)) {
           throw new Error("Invalid performance report");
         }
-      } catch (err) {
-        if ((err as { name?: string })?.name === "AbortError") return;
+        setApiReport(nextReport);
+        setLoadError(null);
+      } catch {
         if (signal?.aborted || requestIdRef.current !== id) return;
         setApiReport(null);
         setLoadError("Performance report unavailable. Retry to load selected reporting cohort.");
@@ -91,7 +92,7 @@ export function PerformanceDashboard({
         if (!signal?.aborted && requestIdRef.current === id) setLoading(false);
       }
     },
-    [],
+    [demoBags, now],
   );
 
   useEffect(() => {
@@ -104,8 +105,6 @@ export function PerformanceDashboard({
     void loadReport(filters, ctrl.signal, refreshNonce > 0);
     return () => ctrl.abort();
   }, [filters, refreshNonce, loadReport]);
-
-  const effectiveNow = useMemo(() => now ?? new Date(), [now]);
 
   const report = useMemo<RecoveryPerformanceReport>(() => {
     if (apiReport && apiReport.availability !== "unavailable" &&

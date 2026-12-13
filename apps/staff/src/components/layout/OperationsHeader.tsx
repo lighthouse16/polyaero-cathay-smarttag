@@ -22,6 +22,7 @@ interface OperationsHeaderProps {
   onOpenSearch: () => void;
   actionRequiredCount: number | null;
   onOpenAlerts: () => void;
+  now?: Date;
 }
 
 const NAV_ITEMS = [
@@ -37,6 +38,7 @@ export function OperationsHeader({
   onOpenSearch,
   actionRequiredCount,
   onOpenAlerts,
+  now,
 }: OperationsHeaderProps) {
   const [clock, setClock] = useState<ReturnType<typeof formatHongKongClock> | null>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -45,8 +47,8 @@ export function OperationsHeader({
   const indicator = useSlidingIndicator(navKey, navRef, `.${styles.navButton}`);
 
   useEffect(() => {
-    setClock(formatHongKongClock(new Date()));
-  }, [activeView, actionRequiredCount]);
+    setClock(formatHongKongClock(now && now.getTime() > 0 ? now : new Date()));
+  }, [activeView, actionRequiredCount, now]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -58,9 +60,10 @@ export function OperationsHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const liveClock = now && now.getTime() > 0 ? formatHongKongClock(now) : clock;
   const countKnown = actionRequiredCount !== null &&
     Number.isSafeInteger(actionRequiredCount) && actionRequiredCount >= 0;
-  const clockLabel = clock ? `${clock.dateLine}, ${clock.tzLine}` : "Station clock loading";
+  const clockLabel = liveClock ? `${liveClock.dateLine}, ${liveClock.tzLine}` : "Station clock loading";
 
   return (
     <header className={styles.header} data-scrolled={scrolled ? "true" : undefined}>
@@ -122,13 +125,13 @@ export function OperationsHeader({
           <div className={styles.station}>
             <span>{station}</span>
             <span className={styles.mobileClock} aria-label={clockLabel}>
-              {clock ? clock.dateLine.slice(-8) : "—"}
+              {liveClock ? liveClock.dateLine.slice(-8) : "—"}
             </span>
           </div>
         ) : null}
         <div className={styles.clock} aria-label={clockLabel}>
-          <span>{clock?.dateLine ?? "—"}</span>
-          <span className={styles.timezone}>{clock?.tzLine ?? "HKG station clock"}</span>
+          <span>{liveClock?.dateLine ?? "—"}</span>
+          <span className={styles.timezone}>{liveClock?.tzLine ?? "HKG station clock"}</span>
         </div>
         <div className={styles.userActions}>
           <button

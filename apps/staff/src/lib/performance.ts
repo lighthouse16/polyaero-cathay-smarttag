@@ -56,32 +56,36 @@ function roundTo(val: number, decimals: number): number {
   return Math.round(val * factor) / factor;
 }
 
+const HKT_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Hong_Kong",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const HKT_SHORT_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Hong_Kong",
+  day: "numeric",
+  month: "short",
+});
+const HKT_HOUR_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Hong_Kong",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
 export function formatHktDateKey(ms: number): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Hong_Kong",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
+  return HKT_DATE_FMT.format(new Date(ms));
 }
 
 export function formatHktShortDate(ms: number): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Hong_Kong",
-    day: "numeric",
-    month: "short",
-  }).format(new Date(ms));
+  return HKT_SHORT_DATE_FMT.format(new Date(ms));
 }
 
 function formatHktHourParts(ms: number): { key: string; label: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Hong_Kong",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(ms));
+  const parts = HKT_HOUR_FMT.formatToParts(new Date(ms));
   const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
   return {
     key: `${map.year}-${map.month}-${map.day}T${map.hour}:00+08:00`,

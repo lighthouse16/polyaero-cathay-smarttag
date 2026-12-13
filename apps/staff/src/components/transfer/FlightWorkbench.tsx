@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { OutboundFlightSummary, TransferControlSnapshot } from "../../lib/types";
+import type { LiveBag, OutboundFlightSummary, TransferControlSnapshot } from "../../lib/types";
 import {
   aggregateOutboundFlights,
   aggregateInboundConnections,
@@ -10,7 +10,7 @@ import {
   isOperationalProvenanceFresh,
   findBagConnection,
 } from "../../lib/transferControl";
-import { BaggageInvestigationPanel } from "../investigation/BaggageInvestigationPanel";
+import { BaggageInvestigationPanel, type StaticBagActionOptions } from "../investigation/BaggageInvestigationPanel";
 import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from "../icons/DashboardIcons";
 import { ConnectionBagTable } from "./ConnectionBagTable";
 import { stationTime, flightAttention } from "./OutboundFlightQueue";
@@ -27,6 +27,7 @@ export function FlightWorkbench({
   copilotOpen = false,
   onCopilotOpenChange,
   onRefreshSnapshot,
+  onStaticAction,
 }: {
   snapshot: TransferControlSnapshot;
   selection: TransferSelection;
@@ -36,6 +37,11 @@ export function FlightWorkbench({
   copilotOpen?: boolean;
   onCopilotOpenChange?: (open: boolean) => void;
   onRefreshSnapshot?: () => Promise<void> | void;
+  onStaticAction?: (
+    bag: LiveBag,
+    kind: "scan" | "load" | "risk",
+    options?: StaticBagActionOptions,
+  ) => string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -430,6 +436,7 @@ export function FlightWorkbench({
                       connectionLabel={`${header?.leg.flightNumber ?? "—"} ← ${selectedConnection.leg.flightNumber}`}
                       onClose={back}
                       onSnapshotMutated={onRefreshSnapshot}
+                      onStaticAction={onStaticAction}
                     />
                   ) : (
                     <div className="table-empty" role="status">
