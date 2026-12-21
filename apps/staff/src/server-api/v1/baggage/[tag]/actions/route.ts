@@ -3,7 +3,7 @@ import {
   applyLiveBagRisk,
   getLiveApiBase,
   recordLiveBagScan,
-} from "../../../../../../lib/liveTransferAdapter";
+} from "../../../../../lib/liveTransferAdapter";
 
 export const dynamic = "force-dynamic";
 

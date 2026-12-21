@@ -5,8 +5,8 @@ import {
   aggregateRecoveryPerformance,
   buildUnavailablePerformanceReport,
   validateRecoveryPerformanceReport,
-} from "../../../../lib/performance";
-import { fetchLiveRecoveryPerformance } from "../../../../lib/liveTransferAdapter";
+} from "../../../lib/performance";
+import { fetchLiveRecoveryPerformance } from "../../../lib/liveTransferAdapter";
 import type {
   CostAssumptions,
   CounterfactualAssumptions,
@@ -17,7 +17,7 @@ import type {
   PerformanceWindow,
   RecoveryEpisodeRecord,
   RecoveryStageKey,
-} from "../../../../lib/types";
+} from "../../../lib/types";
 
 interface QaPerformanceSource {
   generatedAt: string;

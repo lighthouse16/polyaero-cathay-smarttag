@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { POST as copilotPost } from "../src/app/api/v1/copilot/chat/route";
+import { POST as copilotPost } from "../src/server-api/v1/copilot/chat/route";
 import { CopilotMessageBody } from "../src/components/copilot/CopilotMessageBody";
 import { OperationsCopilotDrawer, readCopilotAttachment } from "../src/components/copilot/OperationsCopilotDrawer";
 import { ThoughtLine } from "../src/components/copilot/ThoughtLine";

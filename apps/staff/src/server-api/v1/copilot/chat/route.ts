@@ -4,7 +4,7 @@ import {
   type CopilotContextPayload,
   type CopilotRole,
   type CopilotStreamEvent,
-} from "../../../../../lib/copilot";
+} from "../../../../lib/copilot";
 
 export const dynamic = "force-dynamic";
 

@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { GET as transfer } from "../v1/transfer-control/route";
 import { GET as performance } from "../v1/recovery-performance/route";
-import { fetchLiveTransferSnapshot, fetchLiveRecoveryPerformance } from "../../../lib/liveTransferAdapter";
+import { fetchLiveTransferSnapshot, fetchLiveRecoveryPerformance } from "../../lib/liveTransferAdapter";
 
-vi.mock("../../../lib/liveTransferAdapter", () => ({
+vi.mock("../../lib/liveTransferAdapter", () => ({
   fetchLiveTransferSnapshot: vi.fn(), fetchLiveRecoveryPerformance: vi.fn(),
 }));
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });

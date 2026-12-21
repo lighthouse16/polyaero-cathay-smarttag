@@ -1,0 +1,17 @@
+# Cathay Pacific | Ground Operations — Baggage Transfer & Recovery
+
+> Static interactive frontend prototype of the Baggage Recovery Copilot & Ground Operations Transfer Control dashboard, built for the Cathay Hackathon (PolyAero SmartTag team).
+
+## Overview
+
+- [Ground Operations Transfer Control Dashboard](https://cathay.haidangtrih.me/)
+- [Markdown Page Representation](https://cathay.haidangtrih.me/index.md)
+- [Sitemap](https://cathay.haidangtrih.me/sitemap.xml)
+- [Portfolio Case Study](https://haidangtrih.me/projects/baggage-recovery-copilot/)
+
+## Capabilities (Static Frontend Demo)
+
+- Real-time transfer risk monitoring view with flight connection timelines and priority queues.
+- Baggage investigation drawer with custody timeline, AI risk factor breakdown, and SmartTag E-ink display preview.
+- Secondary operational views: Exceptions, Baggage Trace, and Performance analytics.
+- Static demo mode automatically hydrates seeded HKG Terminal 1 baggage fixtures when no backend API is attached.

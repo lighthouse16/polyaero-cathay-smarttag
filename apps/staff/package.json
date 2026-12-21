@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint src tests --ext .ts,.tsx --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run tests src/app/api/__tests__"
+    "test": "vitest run tests src/server-api/__tests__"
   },
   "dependencies": {
     "@polyaero/design-tokens": "workspace:*",

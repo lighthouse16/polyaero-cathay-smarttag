@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { validateTransferSnapshot } from "../../../../lib/transferControl";
-import { fetchLiveTransferSnapshot } from "../../../../lib/liveTransferAdapter";
-import type { TransferControlSnapshot } from "../../../../lib/types";
+import { validateTransferSnapshot } from "../../../lib/transferControl";
+import { fetchLiveTransferSnapshot } from "../../../lib/liveTransferAdapter";
+import type { TransferControlSnapshot } from "../../../lib/types";
 
 export const dynamic = "force-dynamic";
 
